@@ -69,7 +69,12 @@ internal object BoardDetector {
                     bestScore = score
                 }
             }
-            return best ?: detectAxisAlignedCheckerboard(small, scale)
+            val checkerboard = detectAxisAlignedCheckerboard(small, scale)
+            // Prefer the full checkerboard footprint over a smaller inner contour.
+            // The contour path can otherwise lock onto a central 6x6/7x7 region.
+            val contourArea = best?.let { quadArea(it.points) } ?: 0.0
+            val checkerArea = checkerboard?.let { quadArea(it.points) } ?: 0.0
+            return if (checkerboard != null && checkerArea > contourArea * 1.08) checkerboard else best ?: checkerboard
         } finally {
             source.release(); gray.release(); small.release(); edges.release(); hierarchy.release()
             contours.forEach { it.release() }
@@ -120,7 +125,10 @@ internal object BoardDetector {
                     }
                     val contrast = abs(light / lightN - dark / darkN)
                     // Require a meaningful alternating tile contrast; reject plain square UI panels.
-                    val score = contrast / 255.0
+                    val areaFraction = (side.toDouble() * side / (w.toDouble() * h)).coerceIn(0.0, 1.0)
+                    // Contrast validates the tile pattern; area rewards the complete board,
+                    // rather than a smaller patch that happens to contain alternating squares.
+                    val score = (contrast / 255.0) * sqrt(areaFraction)
                     if (score > bestScore && contrast >= 18.0) {
                         bestScore = score
                         val left = x / scale
@@ -138,6 +146,16 @@ internal object BoardDetector {
             side += step
         }
         return best
+    }
+
+    private fun quadArea(points: FloatArray): Double {
+        if (points.size < 8) return 0.0
+        var sum = 0.0
+        for (i in 0..3) {
+            val j = (i + 1) % 4
+            sum += points[i * 2] * points[j * 2 + 1] - points[j * 2] * points[i * 2 + 1]
+        }
+        return abs(sum) * 0.5
     }
 
     private fun order(points: Array<Point>): Array<Point>? {
