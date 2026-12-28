@@ -12,16 +12,26 @@
 - [ ] Perspective warp to an 8×8 canonical board
 - [ ] Overlay 64 square boundaries for manual verification
 
+## Milestone 2.5 — Temporal CV experiment
+- [ ] Select two saved images of the same physical board
+- [ ] Rectify both images into a common 8×8 coordinate space
+- [ ] Compare corresponding squares and report changed-square candidates
+- [ ] Add confidence/quality checks for lighting and alignment
+- [ ] Test against manually labeled image pairs
+- [ ] Keep change detection separate from piece classification
+
 ## Milestone 3 — Recognition adapters
+- [ ] ChessTal CNN (existing offline baseline; validate output and confidence)
 - [ ] YOLO Nano ONNX adapter
 - [ ] YOLO Medium ONNX adapter
 - [ ] ChessRec adapter (license-gated)
 - [ ] ChessQ Nano adapter (license-gated)
 
 ## Milestone 4 — Evaluation
-- [ ] Shared screenshot test set and manually labeled FEN ground truth
+- [ ] Shared screenshot and image-pair test set with manually labeled ground truth
 - [ ] Per-square accuracy and exact-position score
 - [ ] Board/corner detection score
+- [ ] Changed-square precision/recall
 - [ ] Device latency and memory measurements
 - [ ] Exportable benchmark report
 
