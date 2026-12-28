@@ -181,10 +181,6 @@ class ScreenShareService : Service() {
         runCatching { wm.addView(box, lp) }
     }
 
-    private fun updateEngineLabel() {
-        engineLabel?.text = "Selected: " + engineNames[engineIndex] + "\nPiece model: not connected yet"
-    }
-
     private fun updateDetectionLabel(value: String) { detectionLabel?.text = value }
 
     override fun onDestroy() {
