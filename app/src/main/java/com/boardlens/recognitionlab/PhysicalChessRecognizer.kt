@@ -67,7 +67,7 @@ internal class PhysicalChessRecognizer(context: Context) {
         val textPaint=Paint(3).apply{color=android.graphics.Color.WHITE;textSize=(out.width/32f).coerceAtLeast(20f);setShadowLayer(4f,1f,1f,android.graphics.Color.BLACK)}
         for((sq,a) in assignments){
             val b=a.piece.bbox; canvas.drawRect(RectF(b[0].toFloat(),b[1].toFloat(),b[2].toFloat(),b[3].toFloat()),boxPaint)
-            classes[sq]?.let{canvas.drawText("${it.label} ${(it.confidence*100).toInt()}%",b[0].toFloat(),(b[1]-5).coerceAtLeast(textPaint.textSize),textPaint)}
+            classes[sq]?.let{canvas.drawText("${it.label} ${(it.confidence*100).toInt()}%",b[0].toFloat(),(b[1].toFloat()-5f).coerceAtLeast(textPaint.textSize),textPaint)}
         }
         return out
     }
