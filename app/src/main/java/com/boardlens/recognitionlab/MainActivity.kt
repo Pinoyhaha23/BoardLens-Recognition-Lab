@@ -93,11 +93,12 @@ private fun LabHome() {
             }
         }
         Text("Calibration suite", style = MaterialTheme.typography.titleLarge)
+        Text("During screen sharing, the detector draws a candidate board outline. Check its fit, tap Confirm board size, or use Re-detect board if it is wrong.", style = MaterialTheme.typography.bodySmall)
         EngineCard("Board localization", "Find board bounds in a full screenshot.")
         EngineCard("Four-corner calibration", "Estimate four corners and measure error.")
         EngineCard("Perspective correction", "Rectify skewed boards before square classification.")
         EngineCard("Square mapping + FEN", "Map 64 squares, validate positions, and report confidence.")
-        Text("Current live capture drains frames but does not yet run board detection or piece recognition.", style = MaterialTheme.typography.bodySmall)
+        Text("Board-border detection is active during screen sharing. Piece recognition is not connected yet; engine selection currently changes the test label only.", style = MaterialTheme.typography.bodySmall)
     }
 }
 @Composable
