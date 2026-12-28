@@ -35,16 +35,11 @@ class ScreenShareService : Service() {
     @Volatile private var latestCandidate: FloatArray? = null
     @Volatile private var candidateWidth = 1
     @Volatile private var candidateHeight = 1
-    private var engineIndex = 0
-    private var engineLabel: TextView? = null
     private var detectionLabel: TextView? = null
     private var detectorThread: HandlerThread? = null
     private var detectorHandler: Handler? = null
     @Volatile private var lastProcessMs = 0L
     @Volatile private var missedFrames = 0
-
-    private val engineNames = listOf("YOLO Medium", "YOLO Nano", "ChessRec", "ChessQ V6 Nano")
-    private val engineIds = listOf("yolo_medium", "yolo_nano", "chessrec", "chessq_nano")
 
     override fun onCreate() {
         super.onCreate()
@@ -63,11 +58,8 @@ class ScreenShareService : Service() {
         else startForeground(4102, notification)
         val code = intent?.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java) else legacyProjectionIntent(intent)
-        val initialEngine = intent?.getStringExtra(EXTRA_ENGINE)
-        engineIndex = engineIds.indexOf(initialEngine).takeIf { it >= 0 } ?: 0
         if (code == Activity.RESULT_OK && data != null && projection == null) startCapture(code, data)
         if (Settings.canDrawOverlays(this)) attachOverlay()
-        updateEngineLabel()
         updateDetectionLabel(if (openCvReady) "Looking for chessboard…" else "OpenCV failed to load")
         return START_NOT_STICKY
     }
@@ -147,8 +139,6 @@ class ScreenShareService : Service() {
         box.addView(dragHandle)
         detectionLabel = TextView(this).apply { setTextColor(Color.rgb(120, 235, 180)); textSize = 12f; setPadding(4, 4, 4, 4) }
         box.addView(detectionLabel)
-        engineLabel = TextView(this).apply { setTextColor(Color.WHITE); textSize = 12f; setPadding(4, 4, 4, 4) }
-        box.addView(engineLabel)
         box.addView(Button(this).apply {
             text = "Confirm board size"
             setOnClickListener {
@@ -169,10 +159,6 @@ class ScreenShareService : Service() {
                 missedFrames = 0
                 updateDetectionLabel("Searching for board again…")
             }
-        })
-        box.addView(Button(this).apply {
-            text = "Next recognition engine"
-            setOnClickListener { engineIndex = (engineIndex + 1) % engineNames.size; updateEngineLabel() }
         })
         box.addView(Button(this).apply {
             text = "Hide detection overlay"
@@ -219,8 +205,8 @@ class ScreenShareService : Service() {
     }
 
     private class GridView(context: Context) : View(context) {
-        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(235,255,205,70); style=Paint.Style.STROKE; strokeWidth=3.0f }
-        private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.WHITE; textSize=25f; typeface=Typeface.DEFAULT_BOLD; setShadowLayer(5f,0f,2f,Color.BLACK) }
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(235,255,205,70); style=Paint.Style.STROKE; strokeWidth=4.5f }
+        private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.WHITE; textSize=29f; typeface=Typeface.DEFAULT_BOLD; setShadowLayer(5f,0f,2f,Color.BLACK) }
         private var corners: FloatArray? = null
         private var frameWidth = 1
         private var frameHeight = 1
@@ -261,7 +247,6 @@ class ScreenShareService : Service() {
     companion object {
         const val EXTRA_CODE="projection_code"
         const val EXTRA_DATA="projection_data"
-        const val EXTRA_ENGINE="recognition_engine"
         private const val CHANNEL="recognition_lab_capture"
         @Volatile private var openCvReady = false
     }
