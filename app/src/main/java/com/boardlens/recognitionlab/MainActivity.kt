@@ -20,10 +20,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
+private data class RecognitionEngine(val id: String, val title: String, val detail: String)
+private val engines = listOf(
+    RecognitionEngine("yolo_medium", "2D Chess OCR · YOLO Medium", "Primary baseline · ONNX · approx. 81.8 MB"),
+    RecognitionEngine("yolo_nano", "2D Chess OCR · YOLO Nano", "Lightweight baseline · ONNX · approx. 9.82 MB"),
+    RecognitionEngine("chessrec", "ChessRec · ChessQueries Lite", "Research adapter · noncommercial license"),
+    RecognitionEngine("chessq_nano", "ChessQ V6 Nano", "Research adapter · noncommercial license")
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { MaterialTheme { LabHome() } } }
-    fun startShare(code: Int, data: Intent) {
-        val i = Intent(this, ScreenShareService::class.java).apply { putExtra(ScreenShareService.EXTRA_CODE, code); putExtra(ScreenShareService.EXTRA_DATA, data) }
+    fun startShare(code: Int, data: Intent, engineId: String) {
+        val i = Intent(this, ScreenShareService::class.java).apply {
+            putExtra(ScreenShareService.EXTRA_CODE, code)
+            putExtra(ScreenShareService.EXTRA_DATA, data)
+            putExtra(ScreenShareService.EXTRA_ENGINE, engineId)
+        }
         ContextCompat.startForegroundService(this, i)
     }
 }
@@ -33,6 +45,7 @@ private fun LabHome() {
     val activity = androidx.compose.ui.platform.LocalContext.current as MainActivity
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var status by remember { mutableStateOf("Screen sharing is off.") }
+    var selectedEngine by remember { mutableStateOf(engines.first().id) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { imageUri = it }
     val share = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
@@ -40,7 +53,7 @@ private fun LabHome() {
             if (!Settings.canDrawOverlays(activity)) {
                 status = "Allow display over other apps, then tap Share Screen again."
                 activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
-            } else { activity.startShare(result.resultCode, data); status = "Starting. Look for the floating lab panel." }
+            } else { activity.startShare(result.resultCode, data, selectedEngine); status = "Starting screen share with ${engines.first { it.id == selectedEngine }.title} selected." }
         } else status = "Screen sharing was cancelled."
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -54,7 +67,22 @@ private fun LabHome() {
                     val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                     share.launch(manager.createScreenCaptureIntent())
                 }) { Text("Share Screen") }
-                Text("Android asks for screen-sharing consent. The floating panel includes a visual 8×8 alignment grid and Stop control.", style = MaterialTheme.typography.bodySmall)
+                Text("Android asks for screen-sharing consent. The floating panel lets you change the selected engine while sharing.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Recognition engine · test one at a time", style = MaterialTheme.typography.titleMedium)
+                engines.forEach { engine ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        RadioButton(selected = selectedEngine == engine.id, onClick = { selectedEngine = engine.id })
+                        Column(Modifier.weight(1f).padding(top = 8.dp)) {
+                            Text(engine.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(engine.detail, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                Text("Engine selection is wired into the lab controls. Model inference adapters are still pending, so selecting an engine does not yet produce recognition results.", style = MaterialTheme.typography.bodySmall)
             }
         }
         Card(Modifier.fillMaxWidth()) {
@@ -64,17 +92,12 @@ private fun LabHome() {
                 Button(onClick = { picker.launch("image/*") }) { Text("Choose screenshot") }
             }
         }
-        Text("Recognition engines", style = MaterialTheme.typography.titleLarge)
-        EngineCard("2D Chess OCR · YOLO Medium", "Primary baseline · ONNX · approx. 81.8 MB")
-        EngineCard("2D Chess OCR · YOLO Nano", "Lightweight comparison · ONNX · approx. 9.82 MB")
-        EngineCard("ChessRec · ChessQueries Lite", "Research adapter · noncommercial license")
-        EngineCard("ChessQ V6 Nano", "Research adapter · noncommercial license")
         Text("Calibration suite", style = MaterialTheme.typography.titleLarge)
         EngineCard("Board localization", "Find board bounds in a full screenshot.")
         EngineCard("Four-corner calibration", "Estimate four corners and measure error.")
         EngineCard("Perspective correction", "Rectify skewed boards before square classification.")
         EngineCard("Square mapping + FEN", "Map 64 squares, validate positions, and report confidence.")
-        Text("The live overlay is currently a visual alignment aid. Automatic board detection and model inference are not implemented yet.", style = MaterialTheme.typography.bodySmall)
+        Text("Current live capture drains frames but does not yet run board detection or piece recognition.", style = MaterialTheme.typography.bodySmall)
     }
 }
 @Composable
