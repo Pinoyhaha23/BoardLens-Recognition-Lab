@@ -85,9 +85,9 @@ class ScreenShareService : Service() {
             }
             lastProcessMs = now
             detectionInFlight = true
-            val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+            val frame = source.acquireLatestImage() ?: run { detectionInFlight = false; return@setOnImageAvailableListener }
             try {
-                val plane = frame.planes.firstOrNull() ?: return@setOnImageAvailableListener
+                val plane = frame.planes.firstOrNull() ?: run { detectionInFlight = false; return@setOnImageAvailableListener }
                 val buffer = plane.buffer.duplicate()
                 val bytes = ByteArray(buffer.remaining())
                 buffer.get(bytes)
