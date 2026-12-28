@@ -16,6 +16,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Download offline ChessTal model
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 https://huggingface.co/tuliovianna/chess-diagram-to-fen/resolve/main/modelo_cnn.onnx -o app/src/main/assets/chesstal.onnx
       - name: Build debug APK
         run: |
           curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/gradle.zip
