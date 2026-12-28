@@ -40,6 +40,7 @@ class ScreenShareService : Service() {
     private var detectorHandler: Handler? = null
     @Volatile private var lastProcessMs = 0L
     @Volatile private var missedFrames = 0
+    @Volatile private var detectionInFlight = false
 
     override fun onCreate() {
         super.onCreate()
@@ -78,11 +79,12 @@ class ScreenShareService : Service() {
         reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         reader?.setOnImageAvailableListener({ source ->
             val now = SystemClock.elapsedRealtime()
-            if (!openCvReady || now - lastProcessMs < 500L) {
+            if (!openCvReady || detectionInFlight || now - lastProcessMs < 500L) {
                 source.acquireLatestImage()?.close()
                 return@setOnImageAvailableListener
             }
             lastProcessMs = now
+            detectionInFlight = true
             val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
                 val plane = frame.planes.firstOrNull() ?: return@setOnImageAvailableListener
@@ -92,9 +94,10 @@ class ScreenShareService : Service() {
                 val fw = frame.width
                 val fh = frame.height
                 val stride = plane.rowStride
-                detectorHandler?.post {
+                val posted = detectorHandler?.post {
                     val result = runCatching { BoardDetector.detect(bytes, fw, fh, stride) }.getOrNull()
                     Handler(mainLooper).post {
+                        detectionInFlight = false
                         if (result != null) {
                             missedFrames = 0
                             if (!boardConfirmed) {
@@ -113,7 +116,8 @@ class ScreenShareService : Service() {
                             }
                         }
                     }
-                }
+                } ?: false
+                if (!posted) detectionInFlight = false
             } finally {
                 frame.close()
             }
