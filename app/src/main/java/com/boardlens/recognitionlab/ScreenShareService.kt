@@ -27,6 +27,11 @@ class ScreenShareService : Service() {
     private var grid: GridView? = null
     private lateinit var wm: WindowManager
     private var gridOn = false
+    private var engineIndex = 0
+    private var engineLabel: TextView? = null
+
+    private val engineNames = listOf("YOLO Medium", "YOLO Nano", "ChessRec", "ChessQ V6 Nano")
+    private val engineIds = listOf("yolo_medium", "yolo_nano", "chessrec", "chessq_nano")
 
     override fun onCreate() { super.onCreate(); wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager; createChannel() }
 
@@ -37,16 +42,17 @@ class ScreenShareService : Service() {
         if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, 4102, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         else startForeground(4102, notification)
         val code = intent?.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
-        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) {
-            intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent?.getParcelableExtra(EXTRA_DATA)
-        }
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java) else legacyProjectionIntent(intent)
+        val initialEngine = intent?.getStringExtra(EXTRA_ENGINE)
+        engineIndex = engineIds.indexOf(initialEngine).takeIf { it >= 0 } ?: 0
         if (code == Activity.RESULT_OK && data != null && projection == null) startCapture(code, data)
         if (Settings.canDrawOverlays(this)) attachOverlay()
+        updateEngineLabel()
         return START_NOT_STICKY
     }
+
+    @Suppress("DEPRECATION")
+    private fun legacyProjectionIntent(intent: Intent?): Intent? = intent?.getParcelableExtra(EXTRA_DATA)
 
     private fun startCapture(code: Int, data: Intent) {
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -72,6 +78,12 @@ class ScreenShareService : Service() {
         }
         val dragHandle = TextView(this).apply { text = "BOARDLENS LAB • SHARING  ↕"; setTextColor(Color.WHITE); textSize = 12f; setPadding(4, 0, 4, 8) }
         box.addView(dragHandle)
+        engineLabel = TextView(this).apply { setTextColor(Color.WHITE); textSize = 12f; setPadding(4, 4, 4, 4) }
+        box.addView(engineLabel)
+        box.addView(Button(this).apply {
+            text = "Next recognition engine"
+            setOnClickListener { engineIndex = (engineIndex + 1) % engineNames.size; updateEngineLabel() }
+        })
         box.addView(Button(this).apply {
             text = "Show calibration grid"
             setOnClickListener { gridOn = !gridOn; grid?.visibility = if (gridOn) View.VISIBLE else View.GONE; text = if (gridOn) "Hide calibration grid" else "Show calibration grid" }
@@ -89,6 +101,10 @@ class ScreenShareService : Service() {
             }
         })
         panel = box; runCatching { wm.addView(box, lp) }
+    }
+
+    private fun updateEngineLabel() {
+        engineLabel?.text = "Selected: ${engineNames[engineIndex]}\nAdapter status: not connected yet"
     }
 
     override fun onDestroy() {
@@ -110,5 +126,5 @@ class ScreenShareService : Service() {
             c.drawText("DEBUG GRID • ALIGN TO BOARD",x,y.coerceAtLeast(30f)-8f,t)
         }
     }
-    companion object { const val EXTRA_CODE="projection_code"; const val EXTRA_DATA="projection_data"; private const val CHANNEL="recognition_lab_capture" }
+    companion object { const val EXTRA_CODE="projection_code"; const val EXTRA_DATA="projection_data"; const val EXTRA_ENGINE="recognition_engine"; private const val CHANNEL="recognition_lab_capture" }
 }
