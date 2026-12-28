@@ -69,7 +69,9 @@ internal object BoardDetector {
                     bestScore = score
                 }
             }
-            val checkerboard = detectAxisAlignedCheckerboard(small, scale)
+            // The checkerboard fallback is substantially more expensive than contour detection.
+            // Run it only when contours fail to produce a credible board candidate.
+            val checkerboard = if (best == null || best.confidence < 0.42f) detectAxisAlignedCheckerboard(small, scale) else null
             // Prefer the full checkerboard footprint over a smaller inner contour.
             // The contour path can otherwise lock onto a central 6x6/7x7 region.
             val contourArea = best?.let { quadArea(it.points) } ?: 0.0
@@ -92,7 +94,7 @@ internal object BoardDetector {
         val h = gray.rows()
         val minSide = min(w, h)
         if (minSide < 100) return null
-        val step = max(3, minSide / 120)
+        val step = max(6, minSide / 50)
         val minCandidate = max(80, (minSide * 0.55).toInt())
         val maxCandidate = minSide
         var bestScore = 0.0
