@@ -69,11 +69,75 @@ internal object BoardDetector {
                     bestScore = score
                 }
             }
-            return best
+            return best ?: detectAxisAlignedCheckerboard(small, scale)
         } finally {
             source.release(); gray.release(); small.release(); edges.release(); hierarchy.release()
             contours.forEach { it.release() }
         }
+    }
+
+
+    /**
+     * Fallback for digital boards whose individual grid lines/pieces prevent the
+     * outer edge from becoming one clean four-point contour. Scores square
+     * candidates by the alternating light/dark tile pattern.
+     */
+    private fun detectAxisAlignedCheckerboard(gray: Mat, scale: Double): Corners? {
+        val w = gray.cols()
+        val h = gray.rows()
+        val minSide = min(w, h)
+        if (minSide < 100) return null
+        val step = max(2, minSide / 100)
+        val minCandidate = max(80, (minSide * 0.55).toInt())
+        val maxCandidate = minSide
+        var bestScore = 0.0
+        var best: Corners? = null
+
+        var side = minCandidate
+        while (side <= maxCandidate) {
+            var y = 0
+            while (y + side <= h) {
+                var x = 0
+                while (x + side <= w) {
+                    var light = 0.0
+                    var dark = 0.0
+                    var lightN = 0
+                    var darkN = 0
+                    for (row in 0 until 8) {
+                        for (col in 0 until 8) {
+                            // Four off-centre samples reduce interference from piece silhouettes.
+                            val offsets = arrayOf(0.28 to 0.28, 0.72 to 0.28, 0.28 to 0.72, 0.72 to 0.72)
+                            var tile = 0.0
+                            for ((ox, oy) in offsets) {
+                                val px = (x + (col + ox) * side / 8.0).toInt().coerceIn(0, w - 1)
+                                val py = (y + (row + oy) * side / 8.0).toInt().coerceIn(0, h - 1)
+                                tile += gray.get(py, px)[0]
+                            }
+                            tile /= offsets.size
+                            if ((row + col) % 2 == 0) { light += tile; lightN++ }
+                            else { dark += tile; darkN++ }
+                        }
+                    }
+                    val contrast = abs(light / lightN - dark / darkN)
+                    // Require a meaningful alternating tile contrast; reject plain square UI panels.
+                    val score = contrast / 255.0
+                    if (score > bestScore && contrast >= 18.0) {
+                        bestScore = score
+                        val left = x / scale
+                        val top = y / scale
+                        val right = (x + side) / scale
+                        val bottom = (y + side) / scale
+                        best = Corners(floatArrayOf(left.toFloat(), top.toFloat(), right.toFloat(), top.toFloat(),
+                            right.toFloat(), bottom.toFloat(), left.toFloat(), bottom.toFloat()),
+                            (contrast / 90.0).toFloat().coerceIn(0f, 0.85f))
+                    }
+                    x += step
+                }
+                y += step
+            }
+            side += step
+        }
+        return best
     }
 
     private fun order(points: Array<Point>): Array<Point>? {
