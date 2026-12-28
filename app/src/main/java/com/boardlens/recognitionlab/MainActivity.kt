@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -46,6 +50,9 @@ private fun LabHome() {
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var status by remember { mutableStateOf("Screen sharing is off.") }
     var selectedEngine by remember { mutableStateOf(engines.first().id) }
+    var scanResult by remember { mutableStateOf("Choose a saved screenshot, then analyze it offline.") }
+    var scanning by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { imageUri = it }
     val share = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
@@ -89,16 +96,34 @@ private fun LabHome() {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Screenshot input", style = MaterialTheme.typography.titleMedium)
                 Text(imageUri?.toString() ?: "No screenshot selected")
-                Button(onClick = { picker.launch("image/*") }) { Text("Choose screenshot") }
+                Button(onClick = { picker.launch("image/*") }) { Text("Choose saved screenshot") }
+                Button(enabled = imageUri != null && !scanning, onClick = {
+                    val uri = imageUri ?: return@Button
+                    scanning = true
+                    scanResult = "Analyzing image on this device…"
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val bitmap = activity.contentResolver.openInputStream(uri).use { stream ->
+                                    requireNotNull(stream) { "Could not open selected image." }.let { BitmapFactory.decodeStream(it) }
+                                } ?: error("Image could not be decoded.")
+                                ChessTalRecognizer(activity).scan(bitmap)
+                            }.getOrElse { "Recognition failed: " + (it.message ?: "unknown error") }
+                        }
+                        scanResult = result
+                        scanning = false
+                    }
+                }) { Text(if (scanning) "Analyzing…" else "Analyze saved position offline") }
+                Text(scanResult, style = MaterialTheme.typography.bodySmall)
             }
         }
         Text("Calibration suite", style = MaterialTheme.typography.titleLarge)
-        Text("During screen sharing, the detector draws a candidate board outline. Check its fit, tap Confirm board size, or use Re-detect board if it is wrong.", style = MaterialTheme.typography.bodySmall)
+        Text("Saved-image recognition runs locally on your phone. It detects the board, classifies 64 squares, and creates a piece-placement FEN. Turn and castling rights are not inferred from a still image.", style = MaterialTheme.typography.bodySmall)
         EngineCard("Board localization", "Find board bounds in a full screenshot.")
         EngineCard("Four-corner calibration", "Estimate four corners and measure error.")
         EngineCard("Perspective correction", "Rectify skewed boards before square classification.")
         EngineCard("Square mapping + FEN", "Map 64 squares, validate positions, and report confidence.")
-        Text("Board-border detection is active during screen sharing. Piece recognition is not connected yet; engine selection currently changes the test label only.", style = MaterialTheme.typography.bodySmall)
+        Text("Offline screenshot recognition uses the ChessTal CNN model. The separate screen-sharing experiment remains board-localization only; it does not run piece inference.", style = MaterialTheme.typography.bodySmall)
     }
 }
 @Composable
