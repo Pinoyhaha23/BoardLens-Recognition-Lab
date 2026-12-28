@@ -15,6 +15,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        // This lab is currently targeted at the user's ARM64 Android phone.
+        // Excluding unused ABIs avoids packaging duplicate OpenCV/ONNX native libraries.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
     buildFeatures { compose = true }
     compileOptions {
