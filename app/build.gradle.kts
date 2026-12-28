@@ -1,4 +1,5 @@
 import java.net.URL
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -68,7 +69,7 @@ val downloadPhysicalAiModels by tasks.registering {
                             val body = connection.getInputStream().bufferedReader().use { it.readText() }
                             val encoded = Regex(""" "content"\s*:\s*"([^"]+)" """.trim()).find(body)?.groupValues?.get(1)
                                 ?: error("GitHub blob response did not contain base64 model data.")
-                            temp.writeBytes(java.util.Base64.getMimeDecoder().decode(encoded.replace("\\n", "")))
+                            temp.writeBytes(Base64.getMimeDecoder().decode(encoded.replace("\\n", "")))
                         } else {
                             connection.getInputStream().use { input ->
                                 temp.outputStream().use { output -> input.copyTo(output) }
