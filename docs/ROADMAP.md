@@ -22,10 +22,8 @@
 
 ## Milestone 3 — Recognition adapters
 - [ ] ChessTal CNN (existing offline baseline; validate output and confidence)
-- [ ] YOLO Nano ONNX adapter
-- [ ] YOLO Medium ONNX adapter
-- [ ] ChessRec adapter (license-gated)
-- [ ] ChessQ Nano adapter (license-gated)
+- [ ] YOLO Medium ONNX adapter (only planned YOLO engine; weights and Android adapter not yet integrated)
+- [x] ChessTal CNN ONNX model packaged for saved-image piece recognition
 
 ## Milestone 4 — Evaluation
 - [ ] Shared screenshot and image-pair test set with manually labeled ground truth
