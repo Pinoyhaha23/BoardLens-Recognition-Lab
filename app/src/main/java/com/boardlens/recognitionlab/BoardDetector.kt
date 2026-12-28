@@ -11,7 +11,7 @@ internal object BoardDetector {
     fun detect(rgbaBytes: ByteArray, width: Int, height: Int, rowStride: Int): Corners? {
         if (width < 80 || height < 80 || rgbaBytes.size < rowStride * height) return null
         val source = Mat(height, width, CvType.CV_8UC4)
-        val gray = Mat()
+        val smallColor = Mat()
         val small = Mat()
         val edges = Mat()
         val hierarchy = Mat()
@@ -22,15 +22,17 @@ internal object BoardDetector {
                 System.arraycopy(rgbaBytes, y * rowStride, packed, y * width * 4, width * 4)
             }
             source.put(0, 0, packed)
-            Imgproc.cvtColor(source, gray, Imgproc.COLOR_RGBA2GRAY)
-            val scale = min(1.0, 960.0 / max(width, height))
-            Imgproc.resize(gray, small, Size(max(1.0, width * scale), max(1.0, height * scale)))
+            // Downscale before color conversion: avoids a full-resolution grayscale copy.
+            val scale = min(1.0, 640.0 / max(width, height))
+            Imgproc.resize(source, smallColor, Size(max(1.0, width * scale), max(1.0, height * scale)), 0.0, 0.0, Imgproc.INTER_AREA)
+            Imgproc.cvtColor(smallColor, small, Imgproc.COLOR_RGBA2GRAY)
             Imgproc.GaussianBlur(small, small, Size(5.0, 5.0), 0.0)
             Imgproc.Canny(small, edges, 45.0, 135.0)
             val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 5.0))
             Imgproc.morphologyEx(edges, edges, Imgproc.MORPH_CLOSE, kernel)
             kernel.release()
-            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+            // External contours avoid spending time approximating hundreds of inner tile/piece edges.
+            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
 
             val frameArea = small.cols().toDouble() * small.rows()
             var best: Corners? = null
@@ -69,16 +71,11 @@ internal object BoardDetector {
                     bestScore = score
                 }
             }
-            // The checkerboard fallback is substantially more expensive than contour detection.
-            // Run it only when contours fail to produce a credible board candidate.
-            val checkerboard = if (best == null || best.confidence < 0.42f) detectAxisAlignedCheckerboard(small, scale) else null
-            // Prefer the full checkerboard footprint over a smaller inner contour.
-            // The contour path can otherwise lock onto a central 6x6/7x7 region.
-            val contourArea = best?.let { quadArea(it.points) } ?: 0.0
-            val checkerArea = checkerboard?.let { quadArea(it.points) } ?: 0.0
-            return if (checkerboard != null && checkerArea >= contourArea * 0.96) checkerboard else best ?: checkerboard
+            // Keep the live detector predictable and fast. The exhaustive checkerboard
+            // sliding-window fallback was the source of long stalls on phone hardware.
+            return best?.let { expandBoardBounds(it, width, height) }
         } finally {
-            source.release(); gray.release(); small.release(); edges.release(); hierarchy.release()
+            source.release(); smallColor.release(); small.release(); edges.release(); hierarchy.release()
             contours.forEach { it.release() }
         }
     }
@@ -148,6 +145,24 @@ internal object BoardDetector {
             side += step
         }
         return best
+    }
+
+
+    /**
+     * Digital board borders can be faint, causing the contour to sit just inside
+     * the outermost squares. Expand modestly in X and Y to include the board frame.
+     */
+    private fun expandBoardBounds(board: Corners, frameWidth: Int, frameHeight: Int): Corners {
+        val p = board.points.copyOf()
+        val cx = (p[0] + p[2] + p[4] + p[6]) / 4f
+        val cy = (p[1] + p[3] + p[5] + p[7]) / 4f
+        for (i in 0 until 4) {
+            val xIndex = i * 2
+            val yIndex = xIndex + 1
+            p[xIndex] = (cx + (p[xIndex] - cx) * 1.08f).coerceIn(0f, frameWidth.toFloat())
+            p[yIndex] = (cy + (p[yIndex] - cy) * 1.02f).coerceIn(0f, frameHeight.toFloat())
+        }
+        return Corners(p, board.confidence)
     }
 
     private fun quadArea(points: FloatArray): Double {
