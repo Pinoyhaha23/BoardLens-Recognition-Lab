@@ -63,7 +63,7 @@ class ScreenShareService : Service() {
     private fun attachOverlay() {
         if (panel != null) return
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
-        grid = GridView(this)
+        grid = GridView(this).apply { visibility = View.GONE }
         val gridParams = WindowManager.LayoutParams(-1, -1, type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
         runCatching { wm.addView(grid, gridParams) }
         val box = LinearLayout(this).apply {
