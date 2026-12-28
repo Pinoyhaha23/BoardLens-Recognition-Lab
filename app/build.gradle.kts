@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+import java.net.URL
+
 android {
     namespace = "com.boardlens.recognitionlab"
     compileSdk = 35
@@ -21,6 +23,30 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
+val chessTalAsset = layout.projectDirectory.file("src/main/assets/chesstal.onnx")
+val downloadChessTalModel by tasks.registering {
+    outputs.file(chessTalAsset)
+    doLast {
+        val target = chessTalAsset.asFile
+        if (!target.exists() || target.length() < 1_000_000L) {
+            target.parentFile.mkdirs()
+            val temporary = target.resolveSibling("chesstal.onnx.download")
+            val connection = URL("https://huggingface.co/tuliovianna/chess-diagram-to-fen/resolve/main/modelo_cnn.onnx").openConnection().apply {
+                connectTimeout = 30_000
+                readTimeout = 120_000
+                setRequestProperty("User-Agent", "BoardLens-Recognition-Lab")
+            }
+            connection.getInputStream().use { input -> temporary.outputStream().use { output -> input.copyTo(output) } }
+            require(temporary.length() in 1_000_000L..10_000_000L) {
+                "ChessTal ONNX download looks invalid (${temporary.length()} bytes)."
+            }
+            if (target.exists()) target.delete()
+            check(temporary.renameTo(target)) { "Could not place ChessTal ONNX model in app assets." }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(downloadChessTalModel) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
