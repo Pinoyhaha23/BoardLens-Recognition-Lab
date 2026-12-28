@@ -30,6 +30,11 @@ val aiModels = mapOf(
     "piece_detector.onnx" to 12_000_000L,
     "physical_classifier.onnx" to 1_000_000L
 )
+val modelBlobShas = mapOf(
+    "corner_detector.onnx" to "4277379b20e66c20be91f80979b797bbf7ea5177",
+    "piece_detector.onnx" to "77d0bd27018c3b82a19fad5030eede273a79bd99",
+    "physical_classifier.onnx" to "af5545e3c808f1f159aa516e080739bf4b902f8f"
+)
 
 val downloadPhysicalAiModels by tasks.registering {
     val modelDir = layout.projectDirectory.dir("src/main/assets/models").asFile
@@ -44,7 +49,8 @@ val downloadPhysicalAiModels by tasks.registering {
             val urls = listOf(
                 "https://raw.githubusercontent.com/shivanshbtr/Let-It-Chessify-apk/main/android/app/src/main/assets/models/$name",
                 "https://media.githubusercontent.com/media/shivanshbtr/Let-It-Chessify-apk/main/android/app/src/main/assets/models/$name",
-                "https://github.com/shivanshbtr/Let-It-Chessify-apk/raw/refs/heads/main/android/app/src/main/assets/models/$name"
+                "https://github.com/shivanshbtr/Let-It-Chessify-apk/raw/refs/heads/main/android/app/src/main/assets/models/$name",
+                "https://api.github.com/repos/shivanshbtr/Let-It-Chessify-apk/git/blobs/${modelBlobShas.getValue(name)}"
             )
             var lastError: Exception? = null
             var downloaded = false
@@ -56,10 +62,17 @@ val downloadPhysicalAiModels by tasks.registering {
                             connectTimeout = 30_000
                             readTimeout = 180_000
                             setRequestProperty("User-Agent", "BoardLens-Recognition-Lab")
-                            setRequestProperty("Accept", "application/octet-stream")
+                            setRequestProperty("Accept", if (url.contains("api.github.com")) "application/vnd.github+json" else "application/octet-stream")
                         }
-                        connection.getInputStream().use { input ->
-                            temp.outputStream().use { output -> input.copyTo(output) }
+                        if (url.contains("api.github.com")) {
+                            val body = connection.getInputStream().bufferedReader().use { it.readText() }
+                            val encoded = Regex("\\\"content\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(body)?.groupValues?.get(1)
+                                ?: error("GitHub blob response did not contain base64 model data.")
+                            temp.writeBytes(java.util.Base64.getMimeDecoder().decode(encoded.replace("\\n", "")))
+                        } else {
+                            connection.getInputStream().use { input ->
+                                temp.outputStream().use { output -> input.copyTo(output) }
+                            }
                         }
                         require(temp.length() >= minimumBytes) {
                             "Downloaded $name is too small: ${temp.length()} bytes."
