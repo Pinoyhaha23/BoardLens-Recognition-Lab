@@ -3,19 +3,11 @@
 Standalone Android test bench for comparing chessboard geometry, offline piece recognition, and calibration before integration into BoardLens. The production repository remains untouched.
 
 ## Current implementation
-- OpenCV board-boundary detection with a checkerboard-pattern fallback.
-- Perspective rectification and 64-square input preparation.
-- ChessTal ONNX CNN for offline piece-placement recognition from a saved image.
-- FEN piece-placement output and average classifier confidence.
-- Android screenshot picker and experimental screen-capture board-detection overlay.
-
-## Experimental directions
-- **Temporal OpenCV change detection:** compare two saved images of the same physical board and identify changed-square candidates. This is not a piece classifier.
-- **YOLO Nano / Medium:** planned ONNX recognition adapters.
-- **ChessRec / ChessQ:** research adapters only; review license terms before redistribution.
-
-## Review of chessAutomation_CV
-The upstream Python project detects board geometry, aligns two observations, and infers likely changed squares from image differences. The inspected implementation does not provide a trained 12-piece classifier. See [the technical review](docs/CHESSAUTOMATION_CV_REVIEW.md) before adapting the idea.
+- OpenCV board-boundary detection with a checkerboard-pattern fallback (used by the screen-share visualization).
+- ChessTal CNN piece recognition for saved screenshots, with 13 classes (12 pieces plus empty) and piece-placement FEN output.
+- The ChessTal ONNX weights are downloaded from the MIT-licensed Hugging Face model repository during the Android build and packaged into the APK assets.
+- The screen-share overlay is board-localization only; it does not run piece recognition.
+- YOLO Medium is the only planned YOLO detector. Its ONNX weights and Android inference adapter are not yet present, so it is **not currently running**. The other YOLO/ChessRec/ChessQ selectors have been removed.
 
 ## Calibration tests
 - Full-image board localization
@@ -34,4 +26,4 @@ The upstream `simarmehta/chessAutomation_CV` repository has no declared license 
 Run each compatible engine on identical saved screenshots. Record board detection, corner error against manually marked ground truth, exact piece-placement accuracy, FEN validity, cold/warm latency, peak memory, and model size. For temporal CV, also record changed-square precision/recall under camera movement, lighting changes, and occlusion. Desktop GPU timing is not a substitute for actual Android measurements.
 
 ## Status
-The Android shell, board detector, and ChessTal offline recognizer are present. The temporal image-pair experiment, editable corner calibration, additional model adapters, and device benchmarks remain to be implemented.
+The Android shell, OpenCV board detector, and saved-image ChessTal piece recognizer are present. YOLO Medium integration, temporal image-pair comparison, editable corner calibration, and device benchmarks remain to be implemented.
