@@ -31,6 +31,8 @@ class ScreenShareService : Service() {
     private var grid: GridView? = null
     private lateinit var wm: WindowManager
     private var gridOn = true
+    @Volatile private var boardConfirmed = false
+    @Volatile private var latestCandidate: FloatArray? = null
     private var engineIndex = 0
     private var engineLabel: TextView? = null
     private var detectionLabel: TextView? = null
@@ -101,12 +103,16 @@ class ScreenShareService : Service() {
                     Handler(mainLooper).post {
                         if (result != null) {
                             missedFrames = 0
-                            grid?.setBoard(result.points, fw, fh)
-                            updateDetectionLabel("Board found · " + (result.confidence * 100).toInt() + "% geometry score")
+                            if (!boardConfirmed) {
+                                latestCandidate = result.points.copyOf()
+                                grid?.setBoard(result.points, fw, fh, false)
+                                updateDetectionLabel("Board size candidate · " + (result.confidence * 100).toInt() + "% geometry score")
+                            }
                         } else {
                             missedFrames++
-                            if (missedFrames >= 5) {
-                                grid?.setBoard(null, fw, fh)
+                            if (missedFrames >= 5 && !boardConfirmed) {
+                                latestCandidate = null
+                                grid?.setBoard(null, fw, fh, false)
                                 updateDetectionLabel("Board not found · keep the full board visible")
                             }
                         }
@@ -139,6 +145,27 @@ class ScreenShareService : Service() {
         box.addView(detectionLabel)
         engineLabel = TextView(this).apply { setTextColor(Color.WHITE); textSize = 12f; setPadding(4, 4, 4, 4) }
         box.addView(engineLabel)
+        box.addView(Button(this).apply {
+            text = "Confirm board size"
+            setOnClickListener {
+                val candidate = latestCandidate
+                if (candidate != null) {
+                    boardConfirmed = true
+                    grid?.setBoard(candidate, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels, true)
+                    updateDetectionLabel("Board size confirmed · calibration locked")
+                } else updateDetectionLabel("No board found to confirm")
+            }
+        })
+        box.addView(Button(this).apply {
+            text = "Re-detect board"
+            setOnClickListener {
+                boardConfirmed = false
+                latestCandidate = null
+                grid?.setBoard(null, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels, false)
+                missedFrames = 0
+                updateDetectionLabel("Searching for board again…")
+            }
+        })
         box.addView(Button(this).apply {
             text = "Next recognition engine"
             setOnClickListener { engineIndex = (engineIndex + 1) % engineNames.size; updateEngineLabel() }
@@ -188,13 +215,15 @@ class ScreenShareService : Service() {
     }
 
     private class GridView(context: Context) : View(context) {
-        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(235,70,235,255); style=Paint.Style.STROKE; strokeWidth=3.0f }
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(235,255,205,70); style=Paint.Style.STROKE; strokeWidth=3.0f }
         private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.WHITE; textSize=25f; typeface=Typeface.DEFAULT_BOLD; setShadowLayer(5f,0f,2f,Color.BLACK) }
         private var corners: FloatArray? = null
         private var frameWidth = 1
         private var frameHeight = 1
+        private var confirmed = false
 
-        fun setBoard(points: FloatArray?, sourceWidth: Int, sourceHeight: Int) {
+        fun setBoard(points: FloatArray?, sourceWidth: Int, sourceHeight: Int, isConfirmed: Boolean) {
+            confirmed = isConfirmed
             corners = points?.copyOf()
             frameWidth = sourceWidth.coerceAtLeast(1)
             frameHeight = sourceHeight.coerceAtLeast(1)
@@ -209,6 +238,7 @@ class ScreenShareService : Service() {
             }
             fun point(index: Int): PointF = PointF(p[index * 2] * width / frameWidth, p[index * 2 + 1] * height / frameHeight)
             val tl=point(0); val tr=point(1); val br=point(2); val bl=point(3)
+            line.color = if (confirmed) Color.argb(240,70,235,150) else Color.argb(240,255,205,70)
             val border=Path().apply { moveTo(tl.x,tl.y); lineTo(tr.x,tr.y); lineTo(br.x,br.y); lineTo(bl.x,bl.y); close() }
             canvas.drawPath(border,line)
             for (i in 1..7) {
@@ -218,7 +248,7 @@ class ScreenShareService : Service() {
                 canvas.drawLine(top.x,top.y,bottom.x,bottom.y,line)
                 canvas.drawLine(left.x,left.y,right.x,right.y,line)
             }
-            canvas.drawText("AUTO BOARD DETECTED", tl.x, (tl.y-12f).coerceAtLeast(28f), label)
+            canvas.drawText(if (confirmed) "BOARD SIZE CONFIRMED" else "CHECK BOARD SIZE · TAP CONFIRM", tl.x, (tl.y-12f).coerceAtLeast(28f), label)
         }
 
         private fun lerp(a: PointF,b: PointF,t: Float)=PointF(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t)
