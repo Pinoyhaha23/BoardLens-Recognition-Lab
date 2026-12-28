@@ -87,7 +87,7 @@ internal object BoardDetector {
         val h = gray.rows()
         val minSide = min(w, h)
         if (minSide < 100) return null
-        val step = max(2, minSide / 100)
+        val step = max(4, minSide / 50)
         val minCandidate = max(80, (minSide * 0.55).toInt())
         val maxCandidate = minSide
         var bestScore = 0.0
