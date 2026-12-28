@@ -37,7 +37,12 @@ class ScreenShareService : Service() {
         if (Build.VERSION.SDK_INT >= 29) ServiceCompat.startForeground(this, 4102, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         else startForeground(4102, notification)
         val code = intent?.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
-        val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java) else @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_DATA)
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+            intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent?.getParcelableExtra(EXTRA_DATA)
+        }
         if (code == Activity.RESULT_OK && data != null && projection == null) startCapture(code, data)
         if (Settings.canDrawOverlays(this)) attachOverlay()
         return START_NOT_STICKY
@@ -65,7 +70,8 @@ class ScreenShareService : Service() {
             orientation = LinearLayout.VERTICAL; setPadding(16, 12, 16, 12)
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 26f; setColor(Color.argb(238, 22, 24, 30)); setStroke(1, Color.argb(90, 255, 255, 255)) }
         }
-        box.addView(TextView(this).apply { text = "BOARDLENS LAB • SHARING"; setTextColor(Color.WHITE); textSize = 12f; setPadding(4, 0, 4, 8) })
+        val dragHandle = TextView(this).apply { text = "BOARDLENS LAB • SHARING  ↕"; setTextColor(Color.WHITE); textSize = 12f; setPadding(4, 0, 4, 8) }
+        box.addView(dragHandle)
         box.addView(Button(this).apply {
             text = "Show calibration grid"
             setOnClickListener { gridOn = !gridOn; grid?.visibility = if (gridOn) View.VISIBLE else View.GONE; text = if (gridOn) "Hide calibration grid" else "Show calibration grid" }
@@ -73,7 +79,7 @@ class ScreenShareService : Service() {
         box.addView(Button(this).apply { text = "Stop sharing"; setOnClickListener { stopSelf() } })
         box.addView(TextView(this).apply { text = "Drag panel to move"; setTextColor(Color.LTGRAY); textSize = 10f })
         val lp = WindowManager.LayoutParams(-2, -2, type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; x = 18; y = 120 }
-        box.setOnTouchListener(object : View.OnTouchListener {
+        dragHandle.setOnTouchListener(object : View.OnTouchListener {
             var downX=0f; var downY=0f; var sx=0; var sy=0
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 when (e.action) {
