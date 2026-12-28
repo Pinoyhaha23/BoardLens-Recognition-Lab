@@ -33,6 +33,8 @@ class ScreenShareService : Service() {
     private var gridOn = true
     @Volatile private var boardConfirmed = false
     @Volatile private var latestCandidate: FloatArray? = null
+    @Volatile private var candidateWidth = 1
+    @Volatile private var candidateHeight = 1
     private var engineIndex = 0
     private var engineLabel: TextView? = null
     private var detectionLabel: TextView? = null
@@ -105,6 +107,8 @@ class ScreenShareService : Service() {
                             missedFrames = 0
                             if (!boardConfirmed) {
                                 latestCandidate = result.points.copyOf()
+                                candidateWidth = fw
+                                candidateHeight = fh
                                 grid?.setBoard(result.points, fw, fh, false)
                                 updateDetectionLabel("Board size candidate · " + (result.confidence * 100).toInt() + "% geometry score")
                             }
@@ -151,7 +155,7 @@ class ScreenShareService : Service() {
                 val candidate = latestCandidate
                 if (candidate != null) {
                     boardConfirmed = true
-                    grid?.setBoard(candidate, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels, true)
+                    grid?.setBoard(candidate, candidateWidth, candidateHeight, true)
                     updateDetectionLabel("Board size confirmed · calibration locked")
                 } else updateDetectionLabel("No board found to confirm")
             }
