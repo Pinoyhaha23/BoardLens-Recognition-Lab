@@ -74,7 +74,7 @@ internal object BoardDetector {
             // The contour path can otherwise lock onto a central 6x6/7x7 region.
             val contourArea = best?.let { quadArea(it.points) } ?: 0.0
             val checkerArea = checkerboard?.let { quadArea(it.points) } ?: 0.0
-            return if (checkerboard != null && checkerArea > contourArea * 1.08) checkerboard else best ?: checkerboard
+            return if (checkerboard != null && checkerArea >= contourArea * 0.96) checkerboard else best ?: checkerboard
         } finally {
             source.release(); gray.release(); small.release(); edges.release(); hierarchy.release()
             contours.forEach { it.release() }
@@ -92,7 +92,7 @@ internal object BoardDetector {
         val h = gray.rows()
         val minSide = min(w, h)
         if (minSide < 100) return null
-        val step = max(4, minSide / 50)
+        val step = max(3, minSide / 120)
         val minCandidate = max(80, (minSide * 0.55).toInt())
         val maxCandidate = minSide
         var bestScore = 0.0
