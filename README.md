@@ -1,29 +1,29 @@
 # BoardLens Recognition Lab
 
-Standalone Android test bench for comparing chessboard geometry, offline piece recognition, and calibration before integration into BoardLens. The production repository remains untouched.
+Standalone Android test bench for offline recognition of saved photos of physical chessboards. The production BoardLens repository is not modified.
 
-## Current implementation
-- OpenCV board-boundary detection with a checkerboard-pattern fallback (used by the screen-share visualization).
-- ChessTal CNN piece recognition for saved screenshots, with 13 classes (12 pieces plus empty) and piece-placement FEN output.
-- The ChessTal ONNX weights are downloaded from the MIT-licensed Hugging Face model repository during the Android build and packaged into the APK assets.
-- The screen-share overlay is board-localization only; it does not run piece recognition.
-- YOLO Medium is the only planned YOLO detector. Its ONNX weights and Android inference adapter are not yet present, so it is **not currently running**. The other YOLO/ChessRec/ChessQ selectors have been removed.
+## Active AI pipeline
 
-## Calibration tests
-- Full-image board localization
-- Four-corner detection and manual correction
-- Perspective rectification
-- 64-square mapping and piece placement
-- FEN validation and confidence reporting
-- Recalibration after board movement
+Adapted from [Let-It-Chessify Android](https://github.com/shivanshbtr/Let-It-Chessify-apk) (MIT License):
 
-## Licensing
-ChessRec / ChessQueries Lite and ChessQ V6 Nano are PolyForm Noncommercial. Keep them as optional research integrations unless permission or a compatible license is obtained. Verify exact model artifact licenses before redistribution. Do not bundle restricted model files in a distributable APK by default.
+1. **YOLOv8n-pose corner detector** — predicts the four board corners.
+2. **YOLO piece detector** — finds piece bounding boxes.
+3. **Physical CNN classifier** — classifies each detected piece as one of 12 chess-piece classes.
+4. **Board mapping + FEN** — assigns detections to squares and generates piece-placement FEN.
 
-The upstream `simarmehta/chessAutomation_CV` repository has no declared license in its GitHub metadata. Do not copy its source or assets into this repository unless its licensing status is clarified. BoardLens experiments should be independently implemented.
+The three ONNX files are downloaded at build time into app assets and run locally through ONNX Runtime Android. No cloud API, API key, or AI token is used. The APK is ARM64-only to reduce size.
 
-## Benchmark protocol
-Run each compatible engine on identical saved screenshots. Record board detection, corner error against manually marked ground truth, exact piece-placement accuracy, FEN validity, cold/warm latency, peak memory, and model size. For temporal CV, also record changed-square precision/recall under camera movement, lighting changes, and occlusion. Desktop GPU timing is not a substitute for actual Android measurements.
+## Scope and limitations
 
-## Status
-The Android shell, OpenCV board detector, and saved-image ChessTal piece recognizer are present. YOLO Medium integration, temporal image-pair comparison, editable corner calibration, and device benchmarks remain to be implemented.
+- This lab analyzes saved photos of physical boards. No screen capture, overlay, or live-game assistance.
+- The corner model does not infer chess orientation. FEN assumes White is at the bottom; verify it manually.
+- Accuracy and speed must be measured on the target phone with real sample photos.
+- Side-to-move, en-passant, and move-history rights cannot be inferred from one still photo.
+
+## Attribution
+
+The Kotlin ONNX pipeline and models are adapted from shivanshbtr/Let-It-Chessify-apk, Copyright (c) 2026 Shivansh Batra, under the MIT License. See LICENSE-LET-IT-CHESSIFY. Upstream: https://github.com/shivanshbtr/Let-It-Chessify-apk
+
+## Build
+
+GitHub Actions downloads model assets during preBuild, builds the debug APK, and uploads it as boardlens-ai-recognition-lab-debug.
