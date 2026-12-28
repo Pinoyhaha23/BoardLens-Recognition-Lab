@@ -1,110 +1,144 @@
 package com.boardlens.recognitionlab
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.media.projection.MediaProjectionManager
-import android.net.Uri
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.selection.SelectionContainer
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.opencv.android.OpenCVLoader
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { MaterialTheme { LabHome() } } }
-    fun startShare(code: Int, data: Intent) {
-        val i = Intent(this, ScreenShareService::class.java).apply {
-            putExtra(ScreenShareService.EXTRA_CODE, code)
-            putExtra(ScreenShareService.EXTRA_DATA, data)
-        }
-        ContextCompat.startForegroundService(this, i)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { RecognitionLabScreen() } }
     }
 }
 
 @Composable
-private fun LabHome() {
-    val activity = androidx.compose.ui.platform.LocalContext.current as MainActivity
-    var imageUri by remember { mutableStateOf<Uri?>(null) }
-    var status by remember { mutableStateOf("Screen sharing is off.") }
-    var scanResult by remember { mutableStateOf("Choose a saved screenshot, then analyze it offline.") }
-    var scanning by remember { mutableStateOf(false) }
+private fun RecognitionLabScreen() {
+    val context = LocalContext.current
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var result by remember { mutableStateOf<PhysicalChessRecognizer.Result?>(null) }
+    var status by remember { mutableStateOf("Choose a photo of a physical chessboard to begin.") }
+    var running by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { imageUri = it }
-    val share = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val data = result.data
-        if (result.resultCode == Activity.RESULT_OK && data != null) {
-            if (!Settings.canDrawOverlays(activity)) {
-                status = "Allow display over other apps, then tap Share Screen again."
-                activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
-            } else {
-                activity.startShare(result.resultCode, data)
-                status = "Starting screen share. Board localization uses OpenCV; YOLO Medium is not connected yet."
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        result = null
+        if (uri != null) {
+            scope.launch {
+                status = "Loading photo…"
+                bitmap = withContext(Dispatchers.IO) { decodeScaled(context, uri) }
+                status = if (bitmap != null) "Photo ready. Run offline AI recognition." else "Could not open that image."
             }
-        } else status = "Screen sharing was cancelled."
+        }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text("BoardLens Recognition Lab", style = MaterialTheme.typography.headlineSmall)
-        Text("Independent test environment. BoardLens main is not modified.")
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Board localization", style = MaterialTheme.typography.titleMedium)
-                Text("YOLO Medium is the only planned detector. Its model weights and Android inference adapter are not in this repository yet, so the current corner/grid detector is still OpenCV.", style = MaterialTheme.typography.bodySmall)
-                Text(status, style = MaterialTheme.typography.bodySmall)
-                Button(onClick = {
-                    val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                    share.launch(manager.createScreenCaptureIntent())
-                }) { Text("Share Screen · board detection test") }
-                Text("Screen sharing is for checking board localization only. Piece recognition is available below for saved screenshots.", style = MaterialTheme.typography.bodySmall)
-            }
+        Text("Offline AI · physical chessboard photos", style = MaterialTheme.typography.titleMedium)
+        Text("YOLO board-corner detection + YOLO piece detection + CNN piece classification. Saved photos only; no screen sharing or live-game overlay.")
+
+        Button(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+            Text("Choose chessboard photo")
         }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Piece recognition · ChessTal CNN", style = MaterialTheme.typography.titleMedium)
-                Text("Offline model: 12 piece classes plus empty square. Runs locally on the phone and returns a piece-placement FEN.", style = MaterialTheme.typography.bodySmall)
-                Text(imageUri?.toString() ?: "No screenshot selected")
-                Button(onClick = { picker.launch("image/*") }) { Text("Choose saved screenshot") }
-                Button(enabled = imageUri != null && !scanning, onClick = {
-                    val uri = imageUri ?: return@Button
-                    scanning = true
-                    scanResult = "Analyzing image on this device…"
+        Text(status, style = MaterialTheme.typography.bodySmall)
+
+        bitmap?.let { image ->
+            Text("Selected photo", style = MaterialTheme.typography.titleMedium)
+            Image(
+                image.asImageBitmap(),
+                contentDescription = "Selected chessboard photo",
+                modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)
+            )
+            Button(
+                enabled = !running,
+                onClick = {
+                    running = true
+                    result = null
+                    status = "Running the three offline AI models…"
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) {
+                        val outcome = withContext(Dispatchers.IO) {
                             runCatching {
-                                val bitmap = activity.contentResolver.openInputStream(uri).use { stream ->
-                                    requireNotNull(stream) { "Could not open selected image." }.let { BitmapFactory.decodeStream(it) }
-                                } ?: error("Image could not be decoded.")
-                                ChessTalRecognizer(activity).scan(bitmap)
-                            }.getOrElse { "Recognition failed: " + (it.message ?: "unknown error") }
+                                check(OpenCVLoader.initLocal()) { "OpenCV could not initialize." }
+                                PhysicalChessRecognizer(context).scan(image)
+                            }
                         }
-                        scanResult = result
-                        scanning = false
+                        outcome.onSuccess {
+                            result = it
+                            status = "Recognition complete · ${it.detectedPieces} piece boxes · ${it.classifiedPieces} classified"
+                        }.onFailure {
+                            status = "Recognition failed: ${it.message ?: "unknown error"}"
+                        }
+                        running = false
                     }
-                }) { Text(if (scanning) "Analyzing…" else "Recognize pieces offline") }
-                Text(scanResult, style = MaterialTheme.typography.bodySmall)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (running) "Recognizing…" else "Run AI recognition")
             }
         }
-        Text("Recognition pipeline", style = MaterialTheme.typography.titleLarge)
-        EngineCard("1 · Board localization", "Current implementation: OpenCV corner detection. YOLO Medium is the target replacement once its ONNX weights are integrated.")
-        EngineCard("2 · Perspective correction", "Warp the detected four corners into a square 8×8 board.")
-        EngineCard("3 · Piece classification", "ChessTal CNN classifies each square into one of 12 pieces or empty.")
-        EngineCard("4 · FEN output", "Create the piece-placement field. Side to move and castling rights cannot be inferred from a still image.")
+
+        result?.let { data ->
+            HorizontalDivider()
+            Text("AI detection preview", style = MaterialTheme.typography.titleLarge)
+            Image(
+                data.preview.asImageBitmap(),
+                contentDescription = "AI board and piece detections",
+                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)
+            )
+            Text("Board corner confidence: ${(data.boardConfidence * 100).toInt()}%")
+            Text("Detected: ${data.detectedPieces} · Classified: ${data.classifiedPieces}")
+            Text("Piece-placement FEN", style = MaterialTheme.typography.titleMedium)
+            SelectionContainer { Text(data.fen) }
+            Text("Recognized pieces", style = MaterialTheme.typography.titleMedium)
+            if (data.details.isEmpty()) Text("No pieces were assigned to squares.")
+            else data.details.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (data.warnings.isNotEmpty()) {
+                Text("Please verify", style = MaterialTheme.typography.titleMedium)
+                data.warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            }
+            Text(
+                "FEN assumes White is at the bottom. Confirm board orientation and piece labels before using it.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        Text("Models run locally with ONNX Runtime. No cloud API, API key, or AI tokens.", style = MaterialTheme.typography.bodySmall)
+        Text("Adapted from Let-It-Chessify Android under the MIT License.", style = MaterialTheme.typography.bodySmall)
     }
 }
-@Composable
-private fun EngineCard(title: String, detail: String) {
-    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(detail, style = MaterialTheme.typography.bodySmall) } }
+
+private fun decodeScaled(context: android.content.Context, uri: Uri): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sample = 1
+    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 1800) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
