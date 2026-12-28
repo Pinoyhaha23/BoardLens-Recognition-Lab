@@ -66,7 +66,7 @@ val downloadPhysicalAiModels by tasks.registering {
                         }
                         if (url.contains("api.github.com")) {
                             val body = connection.getInputStream().bufferedReader().use { it.readText() }
-                            val encoded = Regex("\\\"content\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(body)?.groupValues?.get(1)
+                            val encoded = Regex("\\"content\\"\\s*:\\s*\\"([^\\"]+)\\"").find(body)?.groupValues?.get(1)
                                 ?: error("GitHub blob response did not contain base64 model data.")
                             temp.writeBytes(java.util.Base64.getMimeDecoder().decode(encoded.replace("\\n", "")))
                         } else {
